@@ -1,0 +1,36 @@
+# ESP-IDF build output
+build/
+managed_components/
+
+# Generated configuration backups (the reviewed sdkconfig is intentionally tracked)
+sdkconfig.old
+sdkconfig.backup
+
+# IDE / editor state
+.vscode/
+.idea/
+*.code-workspace
+
+# Generated binaries and intermediate build products
+*.bin
+*.elf
+*.map
+*.o
+*.obj
+*.a
+*.lib
+*.hex
+*.uf2
+
+# Logs and temporary files
+*.log
+*.tmp
+*.temp
+*.bak
+.DS_Store
+desktop.ini
+Thumbs.db
+
+# Python caches (if future tooling is added)
+__pycache__/
+*.py[cod]

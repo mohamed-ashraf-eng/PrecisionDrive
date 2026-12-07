@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PrecisionDrive | ESP32 Motor Control</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0b1120;--card:#151f33;--edge:#2d3b52;--text:#edf2fb;
+  --muted:#99aec9;--blue:#65acff;--green:#42d5ad;--red:#ff6e7b;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:radial-gradient(ellipse at top,#172b4b 0%,#0b1120 57%);
+  color:var(--text);
+  font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;
+  line-height:1.45;
+}
+.wrap{max-width:1080px;margin:auto;padding:18px 16px 54px}
+header{
+  display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;
+  align-items:center;margin-bottom:22px
+}
+.logo{font-size:25px;letter-spacing:-.7px;font-weight:800}
+.logo span{color:var(--blue)}
+.subtitle{font-size:13px;color:var(--muted)}
+.status{
+  border:1px solid var(--edge);border-radius:999px;padding:8px 13px;
+  background:#152238;font-size:13px;display:flex;align-items:center;gap:8px
+}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--red)}
+.status.ok .dot{background:var(--green)}
+.status.bad .dot{background:var(--red)}
+.card{
+  background:linear-gradient(155deg,#18243b,#121b2d);
+  border:1px solid var(--edge);border-radius:18px;padding:22px;
+  box-shadow:0 12px 35px #0002
+}
+.card h2{margin:0 0 19px;font-size:20px}
+.field{margin-bottom:16px}
+label{font-size:14px;color:#c9d8ed;display:block;margin-bottom:7px}
+input,select{
+  width:100%;padding:13px 14px;background:#0b1527;border:1px solid #42516a;
+  color:var(--text);border-radius:12px;font-size:16px;outline:0
+}
+input:focus,select:focus{border-color:var(--blue)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.note{color:var(--muted);font-size:12px;margin:8px 0 0}
+.badge{
+  display:inline-block;background:#24354d;border:1px solid var(--edge);
+  border-radius:8px;padding:3px 9px;font-size:12px;color:#d3dfef;vertical-align:middle
+}
+.rowbuttons{display:flex;gap:10px;flex-wrap:wrap;margin-top:17px}
+button{
+  border:0;color:white;background:#2c4263;border-radius:11px;padding:12px 18px;
+  font-size:15px;font-weight:700;cursor:pointer;touch-action:manipulation
+}
+button:active{transform:translateY(1px)}
+button.primary{background:#166e59}
+button.danger{background:#ab354c}
+button.secondary{background:#294b73}
+button:disabled{opacity:.45;cursor:not-allowed}
+.alert{
+  display:none;margin:0 0 16px;padding:12px 14px;background:#412a2a;
+  border:1px solid #8b4452;border-radius:11px;color:#ffd7dc;font-size:13px
+}
+.alert.visible{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.alert button{padding:8px 12px;font-size:12px;background:#8d3549}
+.footer-note{color:var(--muted);font-size:12px;margin:16px 0 0}
+@media(max-width:650px){
+  .wrap{padding:13px 11px 32px}
+  header{align-items:flex-start;margin-bottom:17px}
+  .two{grid-template-columns:1fr 1fr;gap:10px}
+  .card{padding:17px}
+  .card h2{font-size:18px}
+  label{font-size:13px}
+  input,select{font-size:15px;padding:12px 11px}
+  .rowbuttons button{flex:1}
+}
+@media(max-width:390px){.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="logo">Precision<span>Drive</span></div>
+      <div class="subtitle">ESP32 • BTS7960 • Encoder Feedback • PI speed control</div>
+    </div>
+    <div class="status" id="connection">
+      <span class="dot"></span><span id="connectionText">Connecting...</span>
+    </div>
+  </header>
+
+  <main class="card">
+    <h2>Motor controls <span class="badge">Forward only</span></h2>
+
+    <div class="alert" id="faultBox" role="alert" aria-live="polite">
+      <span id="faultText"></span>
+      <button type="button" id="clear">Clear fault</button>
+    </div>
+
+    <div class="field">
+      <label for="mode">Operating mode</label>
+      <select id="mode">
+        <option value="open">Open-loop — fixed PWM</option>
+        <option value="pi">Closed-loop — PI speed control</option>
+      </select>
+    </div>
+
+    <div class="two">
+      <div class="field">
+        <label for="openPwm">Open-loop PWM (%)</label>
+        <input id="openPwm" type="number" min="0" max="85" step="1" value="35">
+      </div>
+      <div class="field">
+        <label for="setpoint">Closed-loop target (RPM)</label>
+        <input id="setpoint" type="number" min="0" max="400" step="5" value="100">
+      </div>
+    </div>
+
+    <div class="two">
+      <div class="field">
+        <label for="kp">Kp (PWM counts/RPM)</label>
+        <input id="kp" type="number" min="0" max="20" step="0.1" value="2.5">
+      </div>
+      <div class="field">
+        <label for="ki">Ki (PWM counts/(RPM·s))</label>
+        <input id="ki" type="number" min="0" max="20" step="0.1" value="1">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="cpr">Encoder A rising-edge counts per OUTPUT shaft revolution (x1)</label>
+      <input id="cpr" type="number" min="0" max="500000" step="0.1" value="0">
+      <p class="note">Calibrate from measured Encoder A counts over known OUTPUT shaft revolutions before using closed-loop control.</p>
+    </div>
+
+    <div class="rowbuttons">
+      <button class="secondary" id="apply" type="button">Save settings</button>
+      <button class="primary" id="start" type="button">START</button>
+      <button class="danger" id="stop" type="button">STOP</button>
+    </div>
+
+    <p class="footer-note">Changing settings requires STOP. Network loss / inactive page requests stop motor within ≈1.5 s; physical power disconnect is still mandatory.</p>
+  </main>
+</div>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let initialized=false,busy=false,last=null;
+
+function showError(message,showClear=false){
+  $('faultText').textContent=message;
+  $('clear').style.display=showClear?'inline-block':'none';
+  $('faultBox').classList.add('visible');
+}
+function clearError(){
+  $('faultBox').classList.remove('visible');
+  $('faultText').textContent='';
+}
+async function api(path){
+  const r=await fetch(path,{method:'POST',cache:'no-store'});
+  if(!r.ok)throw new Error((await r.text()).slice(0,160));
+  return r.json();
+}
+async function act(name){
+  try{
+    await api('/api/action?name='+encodeURIComponent(name));
+    if(name==='clear')clearError();
+    await poll();
+  }catch(e){showError('Command failed: '+e.message,false);}
+}
+
+$('stop').onclick=()=>act('stop');
+$('start').onclick=()=>act('start');
+$('clear').onclick=()=>{
+  if(confirm('Check the physical system and wiring before clearing the fault. Clear fault?'))act('clear');
+};
+$('apply').onclick=async()=>{
+  const q=new URLSearchParams({
+    mode:$('mode').value,
+    set:$('setpoint').value,
+    pwm:$('openPwm').value,
+    cpr:$('cpr').value,
+    kp:$('kp').value,
+    ki:$('ki').value
+  });
+  try{
+    await api('/api/config?'+q);
+    clearError();
+    await poll();
+  }catch(e){showError('Settings rejected: '+e.message,false);}
+};
+
+async function poll(){
+  if(busy)return;
+  busy=true;
+  try{
+    const r=await fetch('/api/status',{cache:'no-store'});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const s=await r.json();
+    last=s;
+    $('connection').className='status ok';
+    $('connectionText').textContent='ESP32 connected';
+    if(!initialized){
+      $('mode').value=s.mode;
+      $('setpoint').value=s.target_rpm;
+      $('openPwm').value=s.open_pwm;
+      $('cpr').value=s.cpr;
+      $('kp').value=s.kp;
+      $('ki').value=s.ki;
+      initialized=true;
+    }
+    if(s.fault){
+      showError('Motor stopped: '+s.fault_code+'. Check the physical system before clearing.',true);
+    }
+  }catch(e){
+    $('connection').className='status bad';
+    $('connectionText').textContent='Connection lost';
+  }finally{
+    busy=false;
+  }
+}
+
+setInterval(poll,500);
+setInterval(()=>{if(last&&last.running)api('/api/action?name=ping').catch(()=>{});},400);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&navigator.sendBeacon){
+    navigator.sendBeacon('/api/action?name=stop',new Blob([]));
+  }
+});
+poll();
+</script>
+</body>
+</html>
